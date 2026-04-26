@@ -152,6 +152,7 @@ void loop() {
     if (now - lastUpdate >= 200) {
         lastUpdate = now;
         float vmeas = analogReadMilliVolts(PIN_VMEAS) / 1000.0f;
+        printf("Vmeas: %.3f V\n", vmeas);
         float resistance = (rangeState < 4) ? calcResistance(rangeState, vmeas) : -1.0f;
         drawDisplay(rangeState, vmeas, resistance);
     }
