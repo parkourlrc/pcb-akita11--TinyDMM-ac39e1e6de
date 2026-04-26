@@ -2,11 +2,13 @@
 
 <img src="https://github.com/akita11/TinyDMM/blob/main/TinyDMM.jpg" width="240px">
 
-<img src="https://github.com/akita11/TinyDMM/blob/main/TinyDMM2.jpg" width="240px">
+<img src="https://github.com/akita11/TinyDMM/blob/main/TinyDMM3.jpg" width="240px">
 
 M5Stack社のATOMシリーズを載せて、簡易DMM（デジタルマルチメータ、俗にいうテスタ）にできます。
 電圧測定と抵抗測定を行うことができます。
 また圧電ブザーも搭載しています。
+
+<img src="https://github.com/akita11/TinyDMM/blob/main/TinyDMM2.jpg" width="240px">
 
 ※計測器として十分な精度・確度があるわけではありませんので、あくまでも簡易的な計測器としてお使いください。
 
