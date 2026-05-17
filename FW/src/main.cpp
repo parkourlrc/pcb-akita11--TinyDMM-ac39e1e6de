@@ -31,18 +31,29 @@ static const int PIN_RANGE[4] = {39, 38, 5, 6};
 static const int PIN_VMEAS = 8;
 static const int PIN_BZ    = 7;
 
-// state 0-3: Rref=100/1k/10k/100k, state 4: no select
-static const char*  RREF_LABEL[5] = {"100", "1k", "10k", "100k", "---"};
-static const float  RREF_VAL[4]   = {100.0f, 1000.0f, 10000.0f, 100000.0f};
+// state 0=1k, 1-4: Rref=100/1k/10k/100k, state 5: no select
+static const char*  RREF_LABEL[6] = {"1k", "100", "1k", "10k", "100k", "---"};
+static const float  RREF_VAL[6]   = {1000.0f, 100.0f, 1000.0f, 10000.0f, 100000.0f, 0.0f}; // 0 for no select
 static const float  RDIV = 1020000.0f; // 510k + 510k (measurement divider total)
 static const float  VSUPPLY = 3.3f;
 
-static int rangeState = 4; // start with no select
+uint32_t textColor = TFT_WHITE;
+
+static int rangeState = 0; // start with no select
 
 static void applyRange(int state) {
     for (int i = 0; i < 4; i++) {
-        digitalWrite(PIN_RANGE[i], (state == i) ? LOW : HIGH);
+        digitalWrite(PIN_RANGE[i], HIGH);
     }
+		switch(state){
+				case 0: digitalWrite(PIN_RANGE[1], LOW); break; // Rref=1k
+				case 1: digitalWrite(PIN_RANGE[0], LOW); break; // Rref=100
+				case 2: digitalWrite(PIN_RANGE[1], LOW); break; // Rref=1k
+				case 3: digitalWrite(PIN_RANGE[2], LOW); break; // Rref=10k
+				case 4: digitalWrite(PIN_RANGE[3], LOW); break; // Rref=100k
+				case 5: break;
+				default: break; // no select
+		}
 }
 
 // Solve for Rtarget from Vmeas:
@@ -96,7 +107,7 @@ static void drawValueWithUnit(const char* val, const char* unit, int valY, int u
 
 static void drawDisplay(int state, float vmeas, float resistance) {
     M5.Display.fillScreen(TFT_BLACK);
-    M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
+    M5.Display.setTextColor(textColor, TFT_BLACK);
 
     // Rref label (always shown, small)
     M5.Display.setTextSize(2);
@@ -123,6 +134,12 @@ static void drawDisplay(int state, float vmeas, float resistance) {
     }
 }
 
+// for state=0 (resisor check mode)
+float Rstd = 1000; // [ohm]
+float Rmin = Rstd * 0.9; // -10%
+float Rmax = Rstd * 1.1; // +10%
+float Rdisconnect = Rstd * 10;
+
 void setup() {
     M5.begin();
 
@@ -135,14 +152,17 @@ void setup() {
     digitalWrite(PIN_BZ, LOW);
 
     M5.Display.fillScreen(TFT_BLACK);
+		applyRange(rangeState);
     drawDisplay(rangeState, 0.0f, -1.0f);
 }
+
+uint8_t st, st0 = 0; // previous state for buzzer/LED
 
 void loop() {
     M5.update();
 
     if (M5.BtnA.wasClicked()) {
-        rangeState = (rangeState + 1) % 5;
+        rangeState = (rangeState + 1) % 6;
         applyRange(rangeState);
         tone(PIN_BZ, 440, 100);
     }
@@ -155,5 +175,36 @@ void loop() {
         printf("Vmeas: %.3f V\n", vmeas);
         float resistance = (rangeState < 4) ? calcResistance(rangeState, vmeas) : -1.0f;
         drawDisplay(rangeState, vmeas, resistance);
+				if (rangeState == 0){
+					if (resistance > Rmin && resistance < Rmax){
+						// OK
+						st = 1;
+					}
+					else if (resistance < Rmin) {
+						// R is too small
+						st = 2;
+					}
+					else if (resistance > Rmax && resistance < Rdisconnect) {
+					// R is too large
+						st = 3;
+					}
+					else {
+						// disconnected / idle
+						st = 0;
+					}
+					if (st != st0){
+						switch (st){
+							case 0: tone(PIN_BZ, 0);   textColor = TFT_WHITE; break; // white / disconnected 
+							case 1: tone(PIN_BZ, 440); textColor = TFT_GREEN; break; // green / OK
+							case 2: tone(PIN_BZ, 880); textColor = TFT_RED; break; // red / too small
+							case 3: tone(PIN_BZ, 220); textColor = TFT_PURPLE; break; // purple / too large
+						}
+						st0 = st;
+					}
+				}
+				else{
+					tone(PIN_BZ, 0);
+					textColor = TFT_WHITE;
+				}
     }
 }
