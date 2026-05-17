@@ -37,7 +37,7 @@ static const float  RREF_VAL[6]   = {1000.0f, 100.0f, 1000.0f, 10000.0f, 100000.
 static const float  RDIV = 1020000.0f; // 510k + 510k (measurement divider total)
 static const float  VSUPPLY = 3.3f;
 
-uint32_t textColor = TFT_WHITE;
+uint16_t textColor = TFT_WHITE;
 
 static int rangeState = 0; // start with no select
 
@@ -56,6 +56,13 @@ static void applyRange(int state) {
 		}
 }
 
+// for state=0 (resisor check mode)
+float Rstd = 1000; // [ohm]
+float Rmin = Rstd * 0.9; // -10%
+float Rmax = Rstd * 1.1; // +10%
+float Rdisconnect = Rstd * 10;
+float Ropen = 1e6;
+
 // Solve for Rtarget from Vmeas:
 //   Vin = 2*Vmeas  (from 510k/510k divider)
 //   R_load = Rtarget || RDIV
@@ -66,13 +73,13 @@ static void applyRange(int state) {
 static float calcResistance(int state, float vmeas) {
     float vin = 2.0f * vmeas;
     float denom = VSUPPLY - vin;
-    if (denom <= 0.0f) return -1.0f; // open circuit / out of range
+    if (denom <= 0.0f) return Ropen; // open circuit / out of range
 
     float rref = RREF_VAL[state];
     float rload = vin * rref / denom;
 
     float rdenom = RDIV - rload;
-    if (rdenom <= 0.0f) return -1.0f; // open circuit
+    if (rdenom <= 0.0f) return Ropen; // open circuit
 
     return rload * RDIV / rdenom;
 }
@@ -112,9 +119,12 @@ static void drawDisplay(int state, float vmeas, float resistance) {
     // Rref label (always shown, small)
     M5.Display.setTextSize(2);
     M5.Display.setCursor(4, 4);
-    M5.Display.printf("Rref:%s", RREF_LABEL[state]);
+		if (state == 0)
+	    M5.Display.printf("ResCheck(%s)", RREF_LABEL[state]);
+		else
+	    M5.Display.printf("Rref:%s", RREF_LABEL[state]);
 
-    if (state == 4) {
+    if (state == 5) {
         // No select: show Vin (= 2*Vmeas)
         float vin = 2.0f * vmeas;
         M5.Display.setTextSize(2);
@@ -133,12 +143,6 @@ static void drawDisplay(int state, float vmeas, float resistance) {
         drawValueWithUnit(nbuf, ubuf, 68, 96);
     }
 }
-
-// for state=0 (resisor check mode)
-float Rstd = 1000; // [ohm]
-float Rmin = Rstd * 0.9; // -10%
-float Rmax = Rstd * 1.1; // +10%
-float Rdisconnect = Rstd * 10;
 
 void setup() {
     M5.begin();
@@ -171,9 +175,13 @@ void loop() {
     unsigned long now = millis();
     if (now - lastUpdate >= 200) {
         lastUpdate = now;
-        float vmeas = analogReadMilliVolts(PIN_VMEAS) / 1000.0f;
-        printf("Vmeas: %.3f V\n", vmeas);
-        float resistance = (rangeState < 4) ? calcResistance(rangeState, vmeas) : -1.0f;
+				uint32_t s_vmeas = 0;
+				#define N_AVERAGE 10
+				for (uint8_t i = 0; i < N_AVERAGE; i++){
+					s_vmeas = s_vmeas + analogRead(PIN_VMEAS);
+				}
+        float vmeas = s_vmeas / (float)N_AVERAGE / 1000.0f;
+        float resistance = (rangeState < 5) ? calcResistance(rangeState, vmeas) : -1.0f;
         drawDisplay(rangeState, vmeas, resistance);
 				if (rangeState == 0){
 					if (resistance > Rmin && resistance < Rmax){
